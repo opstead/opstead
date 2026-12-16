@@ -11,6 +11,12 @@ export interface Running {
   deployed_at?: string;
 }
 
+/** The app says it is in maintenance (contract 0.6): why, and when it ends if it knows. */
+export interface Maintenance {
+  reason: string;
+  until?: string;
+}
+
 /** The manifest's `source`: where the code lives. */
 export interface Source {
   /** The repository's https address, without query or trailing slash. */
@@ -34,6 +40,8 @@ export interface Report {
   running?: Running;
   /** Where the code lives, when the manifest declares a usable `source`. */
   source?: Source;
+  /** In maintenance, by /ops/health (optional, no level). */
+  maintenance?: Maintenance;
 }
 
 export declare const KINDS: string[];
@@ -43,7 +51,7 @@ export declare const PROVIDER_KINDS: string[];
 export declare const LEVEL_NAMES: string[];
 export declare const NEXT: string[];
 
-export declare function validateHealth(body: unknown, opts?: { now?: number }): { findings: Finding[]; ids: Set<string>; running: Running };
+export declare function validateHealth(body: unknown, opts?: { now?: number }): { findings: Finding[]; ids: Set<string>; running: Running; maintenance?: Maintenance };
 export declare function validateSource(source: unknown, out: Finding[]): Source | undefined;
 export declare function validateManifest(
   body: unknown,

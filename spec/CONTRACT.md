@@ -1,4 +1,4 @@
-# The OPStead contract, version 0.5
+# The OPStead contract, version 0.6
 
 What an app serves about itself so that an operator (OPStead, or anything else that reads this) can
 watch it, place a problem in it, investigate it and, within limits the app sets, fix it.
@@ -69,6 +69,7 @@ needed).
 | `deployed_at` | MAY | When the running code was put in place (ISO 8601); the process's start time when nothing better is known. Counts toward no level. |
 | `at` | MAY | When this judgement was made (ISO 8601). |
 | `status` | SHOULD | `ok`, `warn` or `bad`: the worst level among the checks. |
+| `maintenance` | MAY | `{ "reason": "…", "until"?: "…" }` while the app is taken down or rebuilt on purpose; left out or `null` otherwise. Counts toward no level. See [Maintenance](#maintenance). |
 | `checks` | MUST | An array, one entry per thing the app looks at. |
 
 Each check:
@@ -356,6 +357,29 @@ investigates. An app does not report `slow` itself, with one exception: a hard l
 
 `GET /ops/metrics` MAY add a histogram `<app>_step_seconds{operation, step}` for long-term trends.
 
+### Maintenance
+
+An app that is down or paused **on purpose** (a rebuild, a migration, a pause switch) says so, so the
+operator does not wake its owner for problems everyone expects:
+
+```json
+{ "app": "shop", "status": "bad", "maintenance": { "reason": "Price sync paused while suppliers move to the new API", "until": "2027-01-15T00:00:00Z" }, "checks": [ … ] }
+```
+
+| Field | | |
+|---|---|---|
+| `reason` | MUST | One English sentence: why, shown to the owner while it lasts. |
+| `until` | MAY | When it ends (ISO 8601 with a zone), only if the app knows. One in the past is ignored. |
+
+- **From a switch, never a guess.** Report it from the switch that takes the app down or pauses its
+  work (a pause file, a flag, a maintenance mode), not from failing checks: maintenance is a decision,
+  not a symptom.
+- **Checks stay as they are.** The app keeps judging itself; `warn` and `bad` are still reported.
+- **The operator's side.** It keeps the problems, tells nobody about them, does not investigate or act
+  on them, and says once when maintenance began and once when it ended, with what is still open. An
+  app that does not answer keeps the maintenance it last reported. The owner may also put an app in
+  maintenance at the operator; the owner's word wins, but the owner cannot end what the app still says.
+
 ## What changed and when
 
 Most faults follow a release, so the operator needs to know what runs, when it changed and where its
@@ -528,7 +552,7 @@ configuration how often each job should run, and opens `heartbeat_missed` when a
 
 ## Versioning
 
-This document is `0.5`. Until `1.0`, fields may be added; a removal or a change of meaning bumps the
+This document is `0.6`. Until `1.0`, fields may be added; a removal or a change of meaning bumps the
 minor version and is listed in [`CHANGES.md`](CHANGES.md). Operators ignore fields they do not know;
 apps ignore body fields they do not know.
 

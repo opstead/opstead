@@ -2,7 +2,7 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://raw.githubusercontent.com/opstead/opstead/main/spec/schema/health.schema.json",
   "title": "GET /ops/health",
-  "description": "The app's own judgement of itself (OPStead contract 0.5, level 1).",
+  "description": "The app's own judgement of itself (OPStead contract 0.6, level 1).",
   "type": "object",
   "required": [
     "checks"
@@ -34,6 +34,30 @@
         "ok",
         "warn",
         "bad"
+      ]
+    },
+    "maintenance": {
+      "description": "Taken down or rebuilt on purpose (contract 0.6): why, and when it ends if known. Left out or null otherwise. Counts toward no level.",
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "reason"
+          ],
+          "properties": {
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            },
+            "until": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        }
       ]
     },
     "checks": {

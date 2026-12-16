@@ -4,7 +4,8 @@
  * 1 health (/ops/health), 2 shape (components, a hosting provider), 3 knowledge (context, tools),
  * 4 hands (actions).
  * A level counts only when every level below it holds and it has no errors. What changed and when
- * (commit and deployed_at in health, source in the manifest) is optional and counts toward no level;
+ * (commit and deployed_at in health, source in the manifest) and maintenance (in health) are optional
+ * and count toward no level;
  * a credential in source is still an error. Reads only: tools and actions are never called.
  */
 
@@ -27,7 +28,8 @@ const SECRET_VALUE = /^(?:gh[pousr]_|github_pat_|glpat-|gldt-|xox[bap]-)|^[A-Za-
 /** @typedef {{ level: "error" | "warn" | "ok", where: string, message: string }} Finding */
 /** @typedef {{ version?: string, commit?: string, deployed_at?: string }} Running */
 /** @typedef {{ repo: string, path?: string }} Source */
-/** @typedef {{ url: string, app?: string, level: number, findings: Finding[], metrics?: boolean, next?: string, tech?: number, running?: Running, source?: Source }} Report */
+/** @typedef {{ reason: string, until?: string }} Maintenance */
+/** @typedef {{ url: string, app?: string, level: number, findings: Finding[], metrics?: boolean, next?: string, tech?: number, running?: Running, source?: Source, maintenance?: Maintenance }} Report */
 
 const isObj = (/** @type {unknown} */ v) => typeof v === "object" && v !== null && !Array.isArray(v);
 const isStr = (/** @type {unknown} */ v) => typeof v === "string" && v.trim() !== "";
@@ -35,7 +37,7 @@ const isStr = (/** @type {unknown} */ v) => typeof v === "string" && v.trim() !=
 /**
  * @param {unknown} body
  * @param {{ now?: number }} [opts]
- * @returns {{ findings: Finding[], ids: Set<string>, running: Running }}
+ * @returns {{ findings: Finding[], ids: Set<string>, running: Running, maintenance?: Maintenance }}
  */
 export function validateHealth(body, opts = {}) {
   /** @type {Finding[]} */
@@ -62,6 +64,23 @@ export function validateHealth(body, opts = {}) {
     else if (t > (opts.now ?? Date.now()) + 5 * 60_000) warn("health.deployed_at", "is in the future: it must say when the running code was put in place, read from what the deploy stamped");
     else running.deployed_at = /** @type {string} */ (b.deployed_at);
   }
+  // Taken down on purpose (contract 0.6): optional, no level; the operator holds its notices meanwhile.
+  /** @type {Maintenance | undefined} */
+  let maintenance;
+  if (b.maintenance !== undefined && b.maintenance !== null) {
+    if (!isObj(b.maintenance)) warn("health.maintenance", 'must be an object, {"reason": "…", "until"?: "…"}, or left out (or null) when the app is not in maintenance');
+    else {
+      const m = /** @type {Record<string, unknown>} */ (b.maintenance);
+      const until = m.until === undefined ? undefined : typeof m.until === "string" && ISO_TIME.test(m.until) ? Date.parse(m.until) : NaN;
+      if (!isStr(m.reason)) warn("health.maintenance.reason", "missing: one English sentence saying why, shown to the owner while it lasts");
+      if (Number.isNaN(until)) warn("health.maintenance.until", 'must be an ISO 8601 time with a zone ("2027-01-15T00:00:00Z"), or left out when the end is not known');
+      else if (until !== undefined && until <= (opts.now ?? Date.now())) warn("health.maintenance.until", "has passed: an operator ignores it and watches the app as usual; take maintenance out of the reply");
+      else {
+        maintenance = { reason: isStr(m.reason) ? /** @type {string} */ (m.reason) : "", ...(until !== undefined ? { until: /** @type {string} */ (m.until) } : {}) };
+        out.push({ level: "ok", where: "health.maintenance", message: `in maintenance${maintenance.reason ? `: ${maintenance.reason}` : ""}${maintenance.until ? ` (until ${maintenance.until})` : ""}; an operator keeps its problems but tells nobody until it ends` });
+      }
+    }
+  }
   const unknown = ["version", "commit", "deployed_at"].filter((k) => b[k] === undefined);
   if (unknown.length) out.push({ level: "ok", where: "health", message: `${unknown.join(", ")} not reported (optional, needed for no level): when the build or deploy stamps them, report them so an operator can tie a problem to a release` });
   if (b.status !== undefined && !LEVELS.includes(/** @type {string} */ (b.status))) err("health.status", `must be one of ${LEVELS.join(", ")}`);
@@ -86,7 +105,7 @@ export function validateHealth(body, opts = {}) {
     ids.add(c.id);
   });
   if (LEVELS.includes(/** @type {string} */ (b.status)) && checks.length && LEVELS.indexOf(/** @type {string} */ (b.status)) < worst) warn("health.status", `says ${b.status} but a check is ${LEVELS[worst]}`);
-  return { findings: out, ids, running };
+  return { findings: out, ids, running, ...(maintenance ? { maintenance } : {}) };
 }
 
 /**
@@ -182,8 +201,8 @@ export function validateManifest(body, healthIds) {
   }
   const m = /** @type {Record<string, unknown>} */ (body);
 
-  if (m.contract === undefined) out.push({ level: "warn", where: "manifest.contract", message: 'missing: say which contract version the app follows ("0.5")' });
-  else if (typeof m.contract !== "string") out.push({ level: "warn", where: "manifest.contract", message: 'must be a string like "0.5"' });
+  if (m.contract === undefined) out.push({ level: "warn", where: "manifest.contract", message: 'missing: say which contract version the app follows ("0.6")' });
+  else if (typeof m.contract !== "string") out.push({ level: "warn", where: "manifest.contract", message: 'must be a string like "0.6"' });
 
   // Where the code lives: optional, no level.
   const source = validateSource(m.source, out);
@@ -414,7 +433,7 @@ export async function checkApp(url, opts = {}) {
     if (level >= 3 && m.has.actions && !m.errorsAt[4]) level = 4;
     if (level === 1 && m.has.components && !m.has.hosting) next = "Declare where the app runs in the manifest's providers: at least one hosting provider (the company, or \"self\" for one of the operator's machines).";
   }
-  return { url: base, app, level, findings, metrics, next: next ?? (NEXT[level] || undefined), tech, running: h.running, source };
+  return { url: base, app, level, findings, metrics, next: next ?? (NEXT[level] || undefined), tech, running: h.running, source, ...(h.maintenance ? { maintenance: h.maintenance } : {}) };
 }
 
 export const LEVEL_NAMES = ["none", "health", "shape", "knowledge", "hands"];

@@ -1,5 +1,15 @@
 # Contract changes
 
+## 0.6 (2026-12-16)
+
+- **Maintenance**: `/ops/health` may carry `maintenance: { "reason": "…", "until"?: "…" }` while the
+  app is taken down or rebuilt on purpose, reported from the switch that does it, never inferred from
+  failing checks. The operator keeps the problems but tells nobody, does not investigate or act on
+  them, and says when it began and when it ended with what is still open. An `until` in the past is
+  ignored. Counts toward no level. `opstead check` 0.7.0 reports it and warns on a malformed one.
+
+  Additive: a 0.5 app is a valid 0.6 app.
+
 ## 0.5 (2026-11-03)
 
 - **What changed and when**: three optional sources tell an operator what runs, when it changed and

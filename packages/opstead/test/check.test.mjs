@@ -192,6 +192,30 @@ describe("tech", () => {
   });
 });
 
+describe("maintenance", () => {
+  const now = Date.parse("2026-12-16T12:00:00Z");
+  it("reports it, and it counts toward no level", async () => {
+    const m = { reason: "Price sync paused while suppliers move", until: "2027-01-15T00:00:00Z" };
+    const v = validateHealth({ ...health, maintenance: m }, { now });
+    assert.deepEqual(v.maintenance, m);
+    assert.ok(has(v.findings, { level: "ok", where: "health.maintenance" }));
+    assert.ok(!v.findings.some((f) => f.level !== "ok" && f.where.startsWith("health.maintenance")));
+    const r = await checkApp("https://shop.example", { token: "t", fetch: app({ "/ops/health": { ...health, maintenance: { reason: "rebuild" } }, "/ops/manifest": manifest }) });
+    assert.equal(r.level, 4);
+    assert.deepEqual(r.maintenance, { reason: "rebuild" });
+    assert.equal(validateHealth({ ...health, maintenance: null }, { now }).maintenance, undefined);
+  });
+
+  it("warns on a malformed one, and ignores an end that has passed", () => {
+    for (const [value, where] of [["yes", "health.maintenance"], [{ until: "2027-01-15T00:00:00Z" }, "health.maintenance.reason"], [{ reason: "r", until: "next week" }, "health.maintenance.until"], [{ reason: "r", until: "2026-01-01T00:00:00Z" }, "health.maintenance.until"]]) {
+      const v = validateHealth({ ...health, maintenance: value }, { now });
+      assert.ok(has(v.findings, { level: "warn", where }), JSON.stringify(value));
+      assert.ok(!v.findings.some((f) => f.level === "error"), JSON.stringify(value));
+    }
+    assert.equal(validateHealth({ ...health, maintenance: { reason: "r", until: "2026-01-01T00:00:00Z" } }, { now }).maintenance, undefined);
+  });
+});
+
 describe("what changed and when", () => {
   const SHA = "3c49e78d0b6f2a1e9c5d4b7a8f0e1d2c3b4a5f6e";
   const fetchWith = (h, m = manifest) => app({ "/ops/health": h, "/ops/manifest": m });

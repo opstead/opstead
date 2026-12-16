@@ -90,7 +90,13 @@ localhost for `/ops/*` only, and say so.
 
 ## 3. Level 1: `GET /ops/health`
 
-Reply: `{ app, version, commit?, deployed_at?, at, status, checks: [{ id, level, subject?, detail, data? }] }`.
+Reply: `{ app, version, commit?, deployed_at?, at, status, maintenance?, checks: [{ id, level, subject?, detail, data? }] }`.
+
+**Maintenance** (`maintenance: { reason, until? }`, contract 0.6, no level): only when the app already
+has a switch that takes it down or pauses its work on purpose (a pause file, a flag, a maintenance
+mode): report it from that switch, with the reason the switch records or a fixed sentence, and
+`until` only if the switch knows its end. Leave it out otherwise; never infer it from failing checks.
+The operator then keeps the problems but tells nobody until it ends.
 
 **What runs** (`version`, `commit`, `deployed_at`): the operator ties problems to releases with them.
 `commit` and `deployed_at` count toward no level, but add them whenever the build or deploy knows
@@ -160,7 +166,7 @@ Rules (the ledger depends on them):
 
 ## 4. Level 2: `components` in `GET /ops/manifest`
 
-Manifest: `{ app, contract: "0.5", version, components, providers, context, tools, actions, operations? }`.
+Manifest: `{ app, contract: "0.6", version, components, providers, context, tools, actions, operations? }`.
 
 One component per part found in step 1:
 

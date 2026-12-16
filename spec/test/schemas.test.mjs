@@ -14,6 +14,11 @@ const valid = (s, body) => {
   return ok ? true : JSON.stringify(schema[s].errors);
 };
 
+it("maintenance passes, with or without an end", () => {
+  assert.equal(valid("health", { maintenance: { reason: "rebuild", until: "2027-01-15T00:00:00Z" }, checks: [] }), true);
+  assert.equal(valid("health", { maintenance: null, checks: [] }), true);
+});
+
 it("the examples pass", () => {
   for (const [s, e] of [["health", "health"], ["manifest", "manifest"], ["action-reply", "action-done"], ["action-reply", "action-dry-run"], ["action-reply", "action-refused"], ["runs", "runs"], ["deploy", "deploy"]]) {
     assert.equal(valid(s, read(`examples/${e}.json`)), true, e);
@@ -33,6 +38,8 @@ it("the usual mistakes fail", () => {
   assert.notEqual(valid("manifest", { components: [{ id: "db", kind: "store", tech: { name: "MySQL" } }] }), true, "tech that is not a list");
   assert.notEqual(valid("manifest", { components: [{ id: "db", kind: "store", tech: [{ name: "" }] }] }), true, "tech without a name");
   assert.notEqual(valid("manifest", { components: [{ id: "db", kind: "store", tech: [{ name: "MySQL", version: 5.7 }] }] }), true, "a version as a number");
+  assert.notEqual(valid("health", { maintenance: { until: "2027-01-15T00:00:00Z" }, checks: [] }), true, "maintenance without a reason");
+  assert.notEqual(valid("health", { maintenance: true, checks: [] }), true, "maintenance that is not an object");
   assert.notEqual(valid("health", { commit: "main", checks: [] }), true, "a commit that is a branch name");
   assert.notEqual(valid("health", { deployed_at: "yesterday", checks: [] }), true, "deployed_at that is not a time");
   assert.notEqual(valid("manifest", { source: { repo: "https://x:ghp_abc@github.com/o/r" } }), true, "a credential in the repo URL");
